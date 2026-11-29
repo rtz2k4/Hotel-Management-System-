@@ -1,7 +1,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from main import Guest, MAX_ROOMS, MAX_NAME_LENGTH
+from hotel import Guest, MAX_ROOMS, MAX_NAME_LENGTH
 
 
 class HotelApp(tk.Tk):
