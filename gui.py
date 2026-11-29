@@ -1,7 +1,7 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from hotel import Guest, MAX_ROOMS, MAX_NAME_LENGTH
+from hotel import Hotel, MAX_ROOMS
 
 
 class HotelApp(tk.Tk):
@@ -11,7 +11,7 @@ class HotelApp(tk.Tk):
         self.geometry("720x420")
         self.minsize(600, 360)
 
-        self.guests = {}  # room_number -> Guest
+        self.hotel = Hotel()
 
         self.name_var = tk.StringVar()
         self.room_var = tk.StringVar()
@@ -80,9 +80,10 @@ class HotelApp(tk.Tk):
 
     def _refresh_table(self):
         self.table.delete(*self.table.get_children())
-        for room in sorted(self.guests):
-            guest = self.guests[room]
-            self.table.insert("", tk.END, iid=str(room), values=(room, guest.name, f"{guest.bill:.2f}"))
+        for guest in self.hotel.get_guests():
+            self.table.insert("", tk.END, iid=str(guest.room_number), values=(
+                guest.room_number, guest.name, f"{guest.bill:.2f}"
+            ))
 
     def _selected_room(self):
         selection = self.table.selection()
@@ -94,37 +95,31 @@ class HotelApp(tk.Tk):
     def _on_select(self, _event):
         selection = self.table.selection()
         if selection:
-            guest = self.guests[int(selection[0])]
+            guest = self.hotel.get_guest(int(selection[0]))
+            if guest is None:
+                return
             self.bill_var.set(f"{guest.bill:.2f}" if guest.bill else "")
 
     # ---------- Actions ----------
 
     def add_guest(self):
         name = self.name_var.get().strip()
-        if not name:
-            messagebox.showerror("Invalid name", "Guest name cannot be empty.")
-            return
-        if len(name) > MAX_NAME_LENGTH:
-            messagebox.showerror("Invalid name", f"Name must be at most {MAX_NAME_LENGTH} characters.")
-            return
-
         try:
             room_number = int(self.room_var.get())
         except ValueError:
             messagebox.showerror("Invalid room", "Room number must be a whole number.")
             return
-        if not 1 <= room_number <= MAX_ROOMS:
-            messagebox.showerror("Invalid room", f"Room number must be between 1 and {MAX_ROOMS}.")
-            return
-        if room_number in self.guests:
-            messagebox.showerror("Room occupied", f"Room {room_number} is already occupied by {self.guests[room_number].name}.")
+
+        try:
+            guest = self.hotel.add_guest(name, room_number)
+        except ValueError as error:
+            messagebox.showerror("Cannot add guest", str(error))
             return
 
-        self.guests[room_number] = Guest(name, room_number)
         self._refresh_table()
         self.name_var.set("")
         self.room_var.set("")
-        self.status_var.set(f"Guest {name} added to room {room_number}.")
+        self.status_var.set(f"Guest {guest.name} added to room {room_number}.")
 
     def generate_bill(self):
         room_number = self._selected_room()
@@ -136,12 +131,11 @@ class HotelApp(tk.Tk):
         except ValueError:
             messagebox.showerror("Invalid amount", "Bill must be a number.")
             return
-        if amount < 0:
-            messagebox.showerror("Invalid amount", "Bill cannot be negative.")
+        try:
+            guest = self.hotel.set_bill(room_number, amount)
+        except ValueError as error:
+            messagebox.showerror("Invalid amount", str(error))
             return
-
-        guest = self.guests[room_number]
-        guest.bill = amount
         self._refresh_table()
         self.table.selection_set(str(room_number))
         self.status_var.set(f"Bill of {amount:.2f} generated for {guest.name} (room {room_number}).")
@@ -151,11 +145,13 @@ class HotelApp(tk.Tk):
         if room_number is None:
             return
 
-        guest = self.guests[room_number]
+        guest = self.hotel.get_guest(room_number)
+        if guest is None:
+            return
         if not messagebox.askyesno("Check-out", f"Check out {guest.name} from room {room_number}?\nBill: {guest.bill:.2f}"):
             return
 
-        del self.guests[room_number]
+        guest = self.hotel.check_out(room_number)
         self._refresh_table()
         self.bill_var.set("")
         self.status_var.set(f"{guest.name} checked out from room {room_number}.")
