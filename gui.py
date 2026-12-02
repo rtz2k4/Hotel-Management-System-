@@ -23,6 +23,7 @@ class HotelApp(tk.Tk):
         self._build_layout()
         self._refresh_table()
         self.name_entry.focus_set()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build_layout(self):
         header = ttk.Frame(self, padding=(16, 14, 16, 8))
@@ -219,6 +220,10 @@ class HotelApp(tk.Tk):
         self.hotel.check_out(room_number)
         self._refresh_table()
         self.status_var.set(f"Check-out înregistrat pentru {guest.name}, camera {room_number}.")
+
+    def _on_close(self):
+        self.hotel.close()
+        self.destroy()
 
 
 if __name__ == "__main__":
