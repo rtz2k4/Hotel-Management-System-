@@ -1,7 +1,8 @@
 """Hotel management rules and SQLite persistence."""
 
+import math
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -12,13 +13,17 @@ DEFAULT_DATABASE = Path(__file__).resolve().with_name("hotel.db")
 
 class Guest:
     def __init__(self, name, room_number, bill=0.0, guest_id=None,
-                 checked_in_at=None, checked_out_at=None):
+                 checked_in_at=None, checked_out_at=None, arrival_date=None,
+                 departure_date=None, nightly_rate=0.0):
         self.id = guest_id
         self.name = name
         self.room_number = room_number
         self.bill = bill
         self.checked_in_at = checked_in_at
         self.checked_out_at = checked_out_at
+        self.arrival_date = arrival_date
+        self.departure_date = departure_date
+        self.nightly_rate = nightly_rate
 
 
 class Hotel:
@@ -41,10 +46,25 @@ class Hotel:
                     room_number INTEGER NOT NULL,
                     bill REAL NOT NULL DEFAULT 0,
                     checked_in_at TEXT NOT NULL,
-                    checked_out_at TEXT
+                    checked_out_at TEXT,
+                    arrival_date TEXT,
+                    departure_date TEXT,
+                    nightly_rate REAL NOT NULL DEFAULT 0
                 )
                 """
             )
+            columns = {row["name"] for row in self._connection.execute("PRAGMA table_info(guests)")}
+            for name, definition in (("arrival_date", "TEXT"), ("departure_date", "TEXT"),
+                                     ("nightly_rate", "REAL NOT NULL DEFAULT 0")):
+                if name not in columns:
+                    self._connection.execute(f"ALTER TABLE guests ADD COLUMN {name} {definition}")
+            # Old records did not have a planned stay; give them a one-night range.
+            self._connection.execute(
+                "UPDATE guests SET arrival_date = date(checked_in_at), "
+                "departure_date = date(checked_in_at, '+1 day') "
+                "WHERE arrival_date IS NULL OR departure_date IS NULL"
+            )
+            self._connection.execute("DROP INDEX IF EXISTS idx_guests_active_room")
             self._connection.execute(
                 """
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_guests_active_room
@@ -64,9 +84,12 @@ class Hotel:
             guest_id=row["id"],
             checked_in_at=row["checked_in_at"],
             checked_out_at=row["checked_out_at"],
+            arrival_date=row["arrival_date"],
+            departure_date=row["departure_date"],
+            nightly_rate=row["nightly_rate"],
         )
 
-    def add_guest(self, name, room_number):
+    def add_guest(self, name, room_number, arrival_date=None, departure_date=None, nightly_rate=0.0):
         name = name.strip()
         if not name:
             raise ValueError("Guest name cannot be empty.")
@@ -74,43 +97,64 @@ class Hotel:
             raise ValueError(f"Name must be at most {MAX_NAME_LENGTH} characters.")
         if not 1 <= room_number <= MAX_ROOMS:
             raise ValueError(f"Room number must be between 1 and {MAX_ROOMS}.")
-
-        active_guest = self.get_guest(room_number)
-        if active_guest is not None:
-            raise ValueError(
-                f"Room {room_number} is already occupied by {active_guest.name}."
-            )
+        arrival = self._parse_date(arrival_date or date.today().isoformat(), "arrival")
+        departure = self._parse_date(departure_date or (arrival + timedelta(days=1)).isoformat(), "departure")
+        if departure <= arrival:
+            raise ValueError("Departure date must be after arrival date.")
+        try:
+            nightly_rate = float(nightly_rate)
+        except (TypeError, ValueError):
+            raise ValueError("Nightly rate must be a valid number.") from None
+        if nightly_rate < 0 or not math.isfinite(nightly_rate):
+            raise ValueError("Nightly rate cannot be negative.")
+        conflict = self._connection.execute(
+            """SELECT name FROM guests WHERE room_number = ? AND checked_out_at IS NULL
+               AND arrival_date < ? AND departure_date > ? LIMIT 1""",
+            (room_number, departure.isoformat(), arrival.isoformat()),
+        ).fetchone()
+        if conflict:
+            raise ValueError(f"Room {room_number} is already reserved by {conflict['name']} for these dates.")
 
         checked_in_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        nights = (departure - arrival).days
+        bill = round(nights * nightly_rate, 2)
         try:
             with self._connection:
                 cursor = self._connection.execute(
                     """
                     INSERT INTO guests
-                        (name, room_number, bill, checked_in_at, checked_out_at)
-                    VALUES (?, ?, 0, ?, NULL)
+                        (name, room_number, bill, checked_in_at, checked_out_at,
+                         arrival_date, departure_date, nightly_rate)
+                    VALUES (?, ?, ?, ?, NULL, ?, ?, ?)
                     """,
-                    (name, room_number, checked_in_at),
+                    (name, room_number, bill, checked_in_at, arrival.isoformat(), departure.isoformat(), nightly_rate),
                 )
         except sqlite3.IntegrityError:
-            active_guest = self.get_guest(room_number)
-            if active_guest is not None:
-                raise ValueError(
-                    f"Room {room_number} is already occupied by {active_guest.name}."
-                )
-            raise
+            raise ValueError("Could not save this reservation.") from None
 
         return Guest(
             name=name,
             room_number=room_number,
             guest_id=cursor.lastrowid,
             checked_in_at=checked_in_at,
+            bill=bill,
+            arrival_date=arrival.isoformat(),
+            departure_date=departure.isoformat(),
+            nightly_rate=nightly_rate,
         )
+
+    @staticmethod
+    def _parse_date(value, label):
+        try:
+            return date.fromisoformat(str(value))
+        except (TypeError, ValueError):
+            raise ValueError(f"{label.capitalize()} date must use YYYY-MM-DD format.") from None
 
     def get_guest(self, room_number):
         row = self._connection.execute(
             """
-            SELECT id, name, room_number, bill, checked_in_at, checked_out_at
+            SELECT id, name, room_number, bill, checked_in_at, checked_out_at,
+                   arrival_date, departure_date, nightly_rate
             FROM guests
             WHERE room_number = ? AND checked_out_at IS NULL
             """,
@@ -121,7 +165,8 @@ class Hotel:
     def get_guests(self):
         rows = self._connection.execute(
             """
-            SELECT id, name, room_number, bill, checked_in_at, checked_out_at
+            SELECT id, name, room_number, bill, checked_in_at, checked_out_at,
+                   arrival_date, departure_date, nightly_rate
             FROM guests
             WHERE checked_out_at IS NULL
             ORDER BY room_number
