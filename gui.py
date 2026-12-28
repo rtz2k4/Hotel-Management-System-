@@ -12,8 +12,13 @@ class HotelApp(tk.Tk):
         self.title("Administrare hotel")
         self.geometry("1180x680")
         self.minsize(900, 560)
+        self.attributes("-alpha", 1.0)
+        self._blank_icon = tk.PhotoImage(width=1, height=1)
+        self._blank_icon.transparency_set(0, 0, True)
+        self.iconphoto(True, self._blank_icon)
 
         self.hotel = Hotel()
+        self._configure_styles()
         today = date.today()
         self.name_var = tk.StringVar()
         self.room_var = tk.StringVar()
@@ -26,28 +31,88 @@ class HotelApp(tk.Tk):
 
         self._build_layout()
         self._refresh_table()
-        self.name_entry.focus_set()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
-    def _build_layout(self):
-        header = ttk.Frame(self, padding=(16, 14, 16, 8))
-        header.pack(fill=tk.X)
-        ttk.Label(header, text="Administrare hotel", font=("TkDefaultFont", 18, "bold")).pack(anchor=tk.W)
-        ttk.Label(header, text="Rezervări cu date de ședere și facturare automată pe noapte.").pack(anchor=tk.W, pady=(3, 0))
+    def _configure_styles(self):
+        style = ttk.Style(self)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        style.configure(".", font=("Segoe UI", 10), background="#000000", foreground="#e7eaf0")
+        style.configure("TFrame", background="#000000")
+        style.configure("Header.TFrame", background="#000000")
+        style.configure("HeaderTitle.TLabel", background="#000000", foreground="#f5f7fa", font=("Segoe UI", 21, "bold"))
+        style.configure("HeaderSub.TLabel", background="#000000", foreground="#a5adba", font=("Segoe UI", 10))
+        style.configure("Eyebrow.TLabel", background="#000000", foreground="#79a9e8", font=("Segoe UI", 8, "bold"))
+        style.configure("Panel.TLabelframe", background="#0b0b0b", bordercolor="#292929", relief="solid", borderwidth=1)
+        style.configure("Panel.TLabelframe.Label", background="#0b0b0b", foreground="#f0f2f6", font=("Segoe UI", 11, "bold"))
+        style.configure("Panel.TFrame", background="#0b0b0b")
+        style.configure("Panel.TLabel", background="#0b0b0b", foreground="#e1e5eb")
+        style.configure("Muted.TLabel", background="#0b0b0b", foreground="#929baa", font=("Segoe UI", 9))
+        style.configure("TLabel", background="#000000", foreground="#e1e5eb")
+        style.configure("TEntry", padding=(8, 7), fieldbackground="#151515", foreground="#f0f2f6", insertcolor="#f0f2f6", bordercolor="#333333")
+        style.configure("TSpinbox", padding=(8, 6), fieldbackground="#151515", foreground="#f0f2f6", bordercolor="#333333", arrowcolor="#c4cad4")
+        style.configure("TButton", padding=(11, 8), background="#202020", foreground="#e3e7ed", bordercolor="#363636", font=("Segoe UI", 9, "bold"))
+        style.map("TButton", background=[("active", "#303030"), ("disabled", "#171717")], foreground=[("disabled", "#737b89")])
+        style.configure("Primary.TButton", background="#285a91", foreground="#ffffff", bordercolor="#3970ad")
+        style.map("Primary.TButton", background=[("active", "#3470ae"), ("disabled", "#303943")], foreground=[("disabled", "#8993a1")])
+        style.configure("Checkout.TButton", background="#38231f", foreground="#f2a092", bordercolor="#57332e")
+        style.map("Checkout.TButton", background=[("active", "#4a2b26"), ("disabled", "#242326")])
+        style.configure("Treeview", background="#0b0b0b", fieldbackground="#0b0b0b", foreground="#e1e5eb", rowheight=34, bordercolor="#292929", font=("Segoe UI", 9))
+        style.configure("Treeview.Heading", background="#181818", foreground="#aeb8c6", font=("Segoe UI", 9, "bold"), padding=(8, 10), relief="flat")
+        style.map("Treeview", background=[("selected", "#294669")], foreground=[("selected", "#ffffff")])
+        style.configure("Status.TLabel", background="#0b0b0b", foreground="#9ea7b5", padding=(14, 8), font=("Segoe UI", 9))
 
-        content = ttk.Frame(self, padding=(16, 8, 16, 12))
+    def _build_layout(self):
+        self.configure(background="#000000")
+        header = ttk.Frame(self, style="Header.TFrame", padding=(26, 19, 26, 19))
+        header.pack(fill=tk.X)
+        ttk.Label(header, text="HOTEL  /  MANAGEMENT", style="Eyebrow.TLabel").pack(anchor=tk.W, pady=(0, 4))
+        ttk.Label(header, text="Administrare hotel", style="HeaderTitle.TLabel").pack(anchor=tk.W)
+        ttk.Label(header, text="Rezervări, ocupare și performanță financiară într-un singur loc.", style="HeaderSub.TLabel").pack(anchor=tk.W, pady=(4, 0))
+
+        content = ttk.Frame(self, padding=(22, 18, 22, 18))
         content.pack(fill=tk.BOTH, expand=True)
         content.columnconfigure(1, weight=1)
         content.rowconfigure(0, weight=1)
         self._build_form(content)
         self._build_guest_list(content)
-        ttk.Label(self, textvariable=self.status_var, relief=tk.SUNKEN, anchor=tk.W, padding=(8, 5)).pack(side=tk.BOTTOM, fill=tk.X)
+        ttk.Label(self, textvariable=self.status_var, style="Status.TLabel", anchor=tk.W).pack(side=tk.BOTTOM, fill=tk.X)
 
     def _build_form(self, parent):
-        form = ttk.LabelFrame(parent, text="Rezervare", padding=14)
-        form.grid(row=0, column=0, sticky="ns", padx=(0, 14))
+        form = ttk.LabelFrame(parent, text="  Acțiuni  ", style="Panel.TLabelframe", padding=18)
+        form.grid(row=0, column=0, sticky="ns", padx=(0, 18))
         form.columnconfigure(0, weight=1)
+        ttk.Label(form, text="Gestionează rezervările și rapoartele.", style="Muted.TLabel", wraplength=220).grid(row=0, column=0, sticky=tk.W, pady=(0, 14))
+        ttk.Button(form, text="Rezervare nouă", style="Primary.TButton", command=self._open_reservation_dialog).grid(row=1, column=0, sticky=tk.EW, pady=(0, 16))
+        ttk.Separator(form).grid(row=2, column=0, sticky=tk.EW, pady=(0, 13))
+        ttk.Label(form, text="REZERVARE SELECTATĂ", style="Muted.TLabel").grid(row=3, column=0, sticky=tk.W, pady=(0, 7))
+        ttk.Label(form, textvariable=self.selected_guest_var, style="Panel.TLabel", wraplength=235, justify=tk.LEFT).grid(row=4, column=0, sticky=tk.W, pady=(0, 10))
+        self.checkout_button = ttk.Button(form, text="Înregistrează check-out", style="Checkout.TButton", command=self.check_out, state=tk.DISABLED)
+        self.checkout_button.grid(row=5, column=0, sticky=tk.EW)
+        ttk.Separator(form).grid(row=6, column=0, sticky=tk.EW, pady=13)
+        ttk.Label(form, text="RAPOARTE", style="Muted.TLabel").grid(row=7, column=0, sticky=tk.W, pady=(0, 7))
+        ttk.Button(form, text="Rezumat financiar", command=self.show_financial_summary).grid(row=8, column=0, sticky=tk.EW, pady=(0, 6))
+        ttk.Button(form, text="Calendar de ocupare", command=self.show_occupancy_calendar).grid(row=9, column=0, sticky=tk.EW)
 
+    def _open_reservation_dialog(self):
+        if getattr(self, "reservation_window", None) is not None and self.reservation_window.winfo_exists():
+            self.reservation_window.lift()
+            self.reservation_name_entry.focus_set()
+            return
+
+        window = tk.Toplevel(self)
+        self.reservation_window = window
+        window.title("Rezervare nouă")
+        window.geometry("460x590")
+        window.resizable(False, False)
+        window.transient(self)
+        window.grab_set()
+        window.protocol("WM_DELETE_WINDOW", self._close_reservation_dialog)
+
+        body = ttk.Frame(window, padding=24)
+        body.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(body, text="Rezervare nouă", font=("Segoe UI", 18, "bold")).grid(row=0, column=0, sticky=tk.W)
+        ttk.Label(body, text="Introdu datele oaspetelui și ale sejurului.").grid(row=1, column=0, sticky=tk.W, pady=(4, 18))
         fields = [
             ("Numele oaspetelui", self.name_var, "entry"),
             (f"Numărul camerei (1–{MAX_ROOMS})", self.room_var, "room"),
@@ -55,24 +120,34 @@ class HotelApp(tk.Tk):
             ("Data plecării (YYYY-MM-DD)", self.departure_var, "entry"),
             ("Tarif pe noapte", self.rate_var, "entry"),
         ]
-        for row, (label, variable, kind) in enumerate(fields):
-            ttk.Label(form, text=label).grid(row=row * 2, column=0, sticky=tk.W, pady=(0, 4))
+        for index, (label, variable, kind) in enumerate(fields):
+            row = 2 + index * 2
+            ttk.Label(body, text=label).grid(row=row, column=0, sticky=tk.W, pady=(0, 5))
             if kind == "room":
-                widget = ttk.Spinbox(form, from_=1, to=MAX_ROOMS, textvariable=variable, width=27)
+                widget = ttk.Spinbox(body, from_=1, to=MAX_ROOMS, textvariable=variable)
             else:
-                widget = ttk.Entry(form, textvariable=variable, width=29)
-            widget.grid(row=row * 2 + 1, column=0, sticky=tk.EW, pady=(0, 8))
-            if label == "Numele oaspetelui":
-                self.name_entry = widget
-        ttk.Button(form, text="Adaugă rezervarea", command=self.add_guest).grid(row=10, column=0, sticky=tk.EW, pady=(2, 14))
-        ttk.Separator(form).grid(row=11, column=0, sticky=tk.EW, pady=(0, 12))
-        ttk.Label(form, text="Oaspete selectat").grid(row=12, column=0, sticky=tk.W, pady=(0, 4))
-        ttk.Label(form, textvariable=self.selected_guest_var, wraplength=220).grid(row=13, column=0, sticky=tk.W, pady=(0, 10))
-        ttk.Button(form, text="Check-out", command=self.check_out, state=tk.DISABLED).grid(row=14, column=0, sticky=tk.EW)
-        self.checkout_button = form.winfo_children()[-1]
-        ttk.Separator(form).grid(row=15, column=0, sticky=tk.EW, pady=12)
-        ttk.Button(form, text="Rezumat financiar", command=self.show_financial_summary).grid(row=16, column=0, sticky=tk.EW, pady=(0, 6))
-        ttk.Button(form, text="Calendar de ocupare", command=self.show_occupancy_calendar).grid(row=17, column=0, sticky=tk.EW)
+                widget = ttk.Entry(body, textvariable=variable)
+            widget.grid(row=row + 1, column=0, sticky=tk.EW, pady=(0, 12))
+            if index == 0:
+                self.reservation_name_entry = widget
+
+        ttk.Separator(body).grid(row=12, column=0, sticky=tk.EW, pady=(2, 14))
+        buttons = ttk.Frame(body)
+        buttons.grid(row=13, column=0, sticky=tk.EW)
+        buttons.columnconfigure(0, weight=1)
+        ttk.Button(buttons, text="Anulează", command=self._close_reservation_dialog).grid(row=0, column=0, sticky=tk.EW, padx=(0, 8))
+        ttk.Button(buttons, text="Salvează rezervarea", style="Primary.TButton", command=self.add_guest).grid(row=0, column=1, sticky=tk.EW)
+        body.columnconfigure(0, weight=1)
+        window.bind("<Return>", lambda _event: self.add_guest())
+        window.bind("<Escape>", lambda _event: self._close_reservation_dialog())
+        self.reservation_name_entry.focus_set()
+
+    def _close_reservation_dialog(self):
+        window = getattr(self, "reservation_window", None)
+        if window is not None and window.winfo_exists():
+            window.grab_release()
+            window.destroy()
+        self.reservation_window = None
 
     def show_financial_summary(self):
         today = date.today()
@@ -176,24 +251,24 @@ class HotelApp(tk.Tk):
                                   if date.fromisoformat(g.arrival_date) <= day < date.fromisoformat(g.departure_date)), None)
                     cells.append(guest.name if guest else "Liberă")
                 calendar.insert("", tk.END, values=cells, tags=("occupied" if room in occupied else "available",))
-            calendar.tag_configure("occupied", background="#f9d9d5")
-            calendar.tag_configure("available", background="#e2f2e4")
-            status_var.set(f"Camere ocupate în interval: {len(occupied)} · libere: {MAX_ROOMS - len(occupied)}. Roșu = ocupată cel puțin o noapte; verde = liberă tot intervalul.")
+            calendar.tag_configure("occupied", background="#462b2a", foreground="#ffc2b8")
+            calendar.tag_configure("available", background="#202d29", foreground="#b5ddc1")
+            status_var.set(f"Camere ocupate în interval: {len(occupied)} · libere: {MAX_ROOMS - len(occupied)}. Vișiniu = ocupată; verde închis = liberă.")
 
         refresh_calendar()
 
     def _build_guest_list(self, parent):
-        frame = ttk.LabelFrame(parent, text="Rezervări", padding=12)
+        frame = ttk.LabelFrame(parent, text="  Rezervări active  ", style="Panel.TLabelframe", padding=16)
         frame.grid(row=0, column=1, sticky="nsew")
         frame.columnconfigure(0, weight=1)
         frame.rowconfigure(2, weight=1)
         top = ttk.Frame(frame)
         top.grid(row=0, column=0, sticky=tk.EW, pady=(0, 8))
         top.columnconfigure(1, weight=1)
-        ttk.Label(top, text="Căutare").grid(row=0, column=0, padx=(0, 8))
-        ttk.Entry(top, textvariable=self.search_var).grid(row=0, column=1, sticky=tk.EW)
+        ttk.Label(top, text="Caută după nume sau cameră").grid(row=0, column=0, padx=(0, 10))
+        ttk.Entry(top, textvariable=self.search_var, width=30).grid(row=0, column=1, sticky=tk.EW)
         self.search_var.trace_add("write", lambda *_args: self._refresh_table())
-        self.count_label = ttk.Label(frame, text="0 rezervări")
+        self.count_label = ttk.Label(frame, text="0 rezervări", style="Muted.TLabel")
         self.count_label.grid(row=1, column=0, sticky=tk.W, pady=(0, 6))
         table_frame = ttk.Frame(frame)
         table_frame.grid(row=2, column=0, sticky="nsew")
@@ -201,7 +276,7 @@ class HotelApp(tk.Tk):
         table_frame.rowconfigure(0, weight=1)
         columns = ("room", "name", "arrival", "departure", "nights", "rate", "bill")
         self.table = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="browse")
-        headings = {"room": "Cameră", "name": "Nume", "arrival": "Sosire", "departure": "Plecare", "nights": "Nopți", "rate": "Tarif/noapte", "bill": "Total"}
+        headings = {"room": "CAMERĂ", "name": "OASPETE", "arrival": "SOSIRE", "departure": "PLECARE", "nights": "NOPȚI", "rate": "TARIF / NOAPTE", "bill": "TOTAL"}
         widths = {"room": 60, "name": 150, "arrival": 100, "departure": 100, "nights": 55, "rate": 90, "bill": 90}
         for column in columns:
             self.table.heading(column, text=headings[column])
@@ -211,7 +286,9 @@ class HotelApp(tk.Tk):
         self.table.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
         self.table.bind("<<TreeviewSelect>>", self._on_select)
-        self.empty_label = ttk.Label(table_frame, text="Nu există rezervări.", foreground="#666666")
+        self.table.tag_configure("odd", background="#121212")
+        self.table.tag_configure("even", background="#0b0b0b")
+        self.empty_label = ttk.Label(table_frame, text="Nu există rezervări.", foreground="#929baa", background="#0b0b0b")
         self.empty_label.place(relx=0.5, rely=0.5, anchor=tk.CENTER)
 
     def _refresh_table(self):
@@ -220,10 +297,10 @@ class HotelApp(tk.Tk):
         guests = self.hotel.get_guests()
         visible = [g for g in guests if query in g.name.casefold() or query in str(g.room_number)]
         self.table.delete(*self.table.get_children())
-        for guest in visible:
+        for index, guest in enumerate(visible):
             nights = (date.fromisoformat(guest.departure_date) - date.fromisoformat(guest.arrival_date)).days
-            self.table.insert("", tk.END, iid=str(guest.room_number), values=(guest.room_number, guest.name, guest.arrival_date, guest.departure_date, nights, f"{guest.nightly_rate:.2f}", f"{guest.bill:.2f}"))
-        self.count_label.configure(text=f"{len(visible)} din {len(guests)} rezervări")
+            self.table.insert("", tk.END, iid=str(guest.room_number), values=(guest.room_number, guest.name, guest.arrival_date, guest.departure_date, nights, f"{guest.nightly_rate:.2f}", f"{guest.bill:.2f}"), tags=("even" if index % 2 == 0 else "odd",))
+        self.count_label.configure(text=f"Afișate {len(visible)} din {len(guests)} rezervări")
         self.empty_label.configure(text="Nu există rezervări." if not guests else "Niciun rezultat pentru această căutare.")
         self.empty_label.place_forget() if visible else self.empty_label.place(relx=0.5, rely=0.5, anchor=tk.CENTER)
         if selected and self.table.exists(selected):
@@ -260,7 +337,7 @@ class HotelApp(tk.Tk):
                 raise ValueError
             guest = self.hotel.add_guest(self.name_var.get(), room, self.arrival_var.get(), self.departure_var.get(), rate)
         except ValueError as error:
-            messagebox.showerror("Date invalide", str(error) or "Introduceți un tarif numeric valid.")
+            messagebox.showerror("Date invalide", str(error) or "Introduceți un tarif numeric valid.", parent=getattr(self, "reservation_window", self))
             return
         nights = (date.fromisoformat(guest.departure_date) - date.fromisoformat(guest.arrival_date)).days
         self.name_var.set("")
@@ -271,7 +348,7 @@ class HotelApp(tk.Tk):
         self.table.selection_set(str(room))
         self._show_selected_guest(room)
         self.status_var.set(f"Rezervare pentru {guest.name}: {nights} nopți × {rate:.2f} = {guest.bill:.2f}.")
-        self.name_entry.focus_set()
+        self._close_reservation_dialog()
 
     def check_out(self):
         room = self._selected_room()
