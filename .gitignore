@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 .vscode/
 hotel.db
+taskuri.md
+Explicatie_cod_HotelManagementSystem.pdf

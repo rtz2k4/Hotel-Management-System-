@@ -10,8 +10,8 @@ class HotelApp(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Administrare hotel")
-        self.geometry("1080x620")
-        self.minsize(850, 500)
+        self.geometry("1180x680")
+        self.minsize(900, 560)
 
         self.hotel = Hotel()
         today = date.today()
@@ -70,6 +70,117 @@ class HotelApp(tk.Tk):
         ttk.Label(form, textvariable=self.selected_guest_var, wraplength=220).grid(row=13, column=0, sticky=tk.W, pady=(0, 10))
         ttk.Button(form, text="Check-out", command=self.check_out, state=tk.DISABLED).grid(row=14, column=0, sticky=tk.EW)
         self.checkout_button = form.winfo_children()[-1]
+        ttk.Separator(form).grid(row=15, column=0, sticky=tk.EW, pady=12)
+        ttk.Button(form, text="Rezumat financiar", command=self.show_financial_summary).grid(row=16, column=0, sticky=tk.EW, pady=(0, 6))
+        ttk.Button(form, text="Calendar de ocupare", command=self.show_occupancy_calendar).grid(row=17, column=0, sticky=tk.EW)
+
+    def show_financial_summary(self):
+        today = date.today()
+        window = tk.Toplevel(self)
+        window.title("Rezumat financiar")
+        window.geometry("430x260")
+        window.transient(self)
+        window.grab_set()
+
+        start_var = tk.StringVar(value=today.replace(day=1).isoformat())
+        end_var = tk.StringVar(value=(today + timedelta(days=1)).isoformat())
+        body = ttk.Frame(window, padding=16)
+        body.pack(fill=tk.BOTH, expand=True)
+        ttk.Label(body, text="Perioadă (data de final nu este inclusă)").grid(row=0, column=0, columnspan=2, sticky=tk.W, pady=(0, 10))
+        ttk.Label(body, text="De la (YYYY-MM-DD)").grid(row=1, column=0, sticky=tk.W, pady=4)
+        ttk.Entry(body, textvariable=start_var, width=18).grid(row=1, column=1, sticky=tk.EW, pady=4)
+        ttk.Label(body, text="Până la (YYYY-MM-DD)").grid(row=2, column=0, sticky=tk.W, pady=4)
+        ttk.Entry(body, textvariable=end_var, width=18).grid(row=2, column=1, sticky=tk.EW, pady=4)
+        result_var = tk.StringVar(value="Alegeți perioada și apăsați Actualizează.")
+        ttk.Label(body, textvariable=result_var, justify=tk.LEFT).grid(row=4, column=0, columnspan=2, sticky=tk.W, pady=(16, 8))
+
+        def update_summary():
+            try:
+                summary = self.hotel.get_financial_summary(start_var.get(), end_var.get())
+            except ValueError as error:
+                messagebox.showerror("Perioadă invalidă", str(error), parent=window)
+                return
+            result_var.set(
+                f"Rezervări în interval: {summary['reservations']}\n"
+                f"Nopți rezervate: {summary['nights']}\n"
+                f"Venit estimat: {summary['revenue']:.2f}"
+            )
+
+        ttk.Button(body, text="Actualizează", command=update_summary).grid(row=3, column=0, columnspan=2, sticky=tk.EW, pady=(8, 0))
+        body.columnconfigure(1, weight=1)
+        update_summary()
+
+    def show_occupancy_calendar(self):
+        today = date.today()
+        window = tk.Toplevel(self)
+        window.title("Calendar de ocupare")
+        window.geometry("1180x680")
+        window.minsize(760, 420)
+        window.transient(self)
+
+        start_var = tk.StringVar(value=today.isoformat())
+        end_var = tk.StringVar(value=(today + timedelta(days=7)).isoformat())
+        header = ttk.Frame(window, padding=12)
+        header.pack(fill=tk.X)
+        ttk.Label(header, text="De la (YYYY-MM-DD)").pack(side=tk.LEFT)
+        ttk.Entry(header, textvariable=start_var, width=13).pack(side=tk.LEFT, padx=(6, 14))
+        ttk.Label(header, text="Până la (YYYY-MM-DD, exclusiv)").pack(side=tk.LEFT)
+        ttk.Entry(header, textvariable=end_var, width=13).pack(side=tk.LEFT, padx=6)
+        ttk.Button(header, text="Afișează", command=lambda: refresh_calendar()).pack(side=tk.LEFT, padx=(8, 0))
+        status_var = tk.StringVar()
+        ttk.Label(window, textvariable=status_var, padding=(12, 0, 12, 8)).pack(anchor=tk.W)
+
+        table_frame = ttk.Frame(window, padding=(12, 0, 12, 12))
+        table_frame.pack(fill=tk.BOTH, expand=True)
+        table_frame.rowconfigure(0, weight=1)
+        table_frame.columnconfigure(0, weight=1)
+        calendar = ttk.Treeview(table_frame, show="headings")
+        yscroll = ttk.Scrollbar(table_frame, orient=tk.VERTICAL, command=calendar.yview)
+        xscroll = ttk.Scrollbar(table_frame, orient=tk.HORIZONTAL, command=calendar.xview)
+        calendar.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
+        calendar.grid(row=0, column=0, sticky="nsew")
+        yscroll.grid(row=0, column=1, sticky="ns")
+        xscroll.grid(row=1, column=0, sticky="ew")
+
+        def refresh_calendar():
+            try:
+                start = self.hotel._parse_date(start_var.get(), "start")
+                end = self.hotel._parse_date(end_var.get(), "end")
+                if end <= start:
+                    raise ValueError("Data de final trebuie să fie după data de început.")
+                if (end - start).days > 31:
+                    raise ValueError("Alegeți un interval de cel mult 31 de zile.")
+                reservations = self.hotel.get_reservations_overlapping(start, end)
+            except ValueError as error:
+                messagebox.showerror("Perioadă invalidă", str(error), parent=window)
+                return
+
+            days = [(start + timedelta(days=offset)) for offset in range((end - start).days)]
+            columns = ("room",) + tuple(day.isoformat() for day in days)
+            calendar.configure(columns=columns)
+            calendar.heading("room", text="Cameră")
+            calendar.column("room", width=70, minwidth=70, stretch=False, anchor=tk.CENTER)
+            for day in days:
+                key = day.isoformat()
+                calendar.heading(key, text=day.strftime("%d.%m"))
+                calendar.column(key, width=100, minwidth=80, stretch=False, anchor=tk.CENTER)
+            calendar.delete(*calendar.get_children())
+            by_room = {}
+            for guest in reservations:
+                by_room.setdefault(guest.room_number, []).append(guest)
+            occupied = set(by_room)
+            for room in range(1, MAX_ROOMS + 1):
+                cells = [str(room)]
+                for day in days:
+                    guest = next((g for g in by_room.get(room, [])
+                                  if date.fromisoformat(g.arrival_date) <= day < date.fromisoformat(g.departure_date)), None)
+                    cells.append(guest.name if guest else "Liberă")
+                calendar.insert("", tk.END, values=cells, tags=("occupied" if room in occupied else "available",))
+            calendar.tag_configure("occupied", background="#f9d9d5")
+            calendar.tag_configure("available", background="#e2f2e4")
+            status_var.set(f"Camere ocupate în interval: {len(occupied)} · libere: {MAX_ROOMS - len(occupied)}. Roșu = ocupată cel puțin o noapte; verde = liberă tot intervalul.")
+
+        refresh_calendar()
 
     def _build_guest_list(self, parent):
         frame = ttk.LabelFrame(parent, text="Rezervări", padding=12)

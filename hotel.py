@@ -174,6 +174,39 @@ class Hotel:
         ).fetchall()
         return [self._guest_from_row(row) for row in rows]
 
+    def get_reservations_overlapping(self, start_date, end_date):
+        """Return reservations that overlap [start_date, end_date)."""
+        start = self._parse_date(start_date, "start")
+        end = self._parse_date(end_date, "end")
+        if end <= start:
+            raise ValueError("End date must be after start date.")
+        rows = self._connection.execute(
+            """SELECT id, name, room_number, bill, checked_in_at, checked_out_at,
+                      arrival_date, departure_date, nightly_rate
+               FROM guests
+               WHERE arrival_date < ? AND departure_date > ?
+               ORDER BY room_number, arrival_date""",
+            (end.isoformat(), start.isoformat()),
+        ).fetchall()
+        return [self._guest_from_row(row) for row in rows]
+
+    def get_financial_summary(self, start_date, end_date):
+        """Summarize booked nights and estimated revenue in [start_date, end_date)."""
+        start = self._parse_date(start_date, "start")
+        end = self._parse_date(end_date, "end")
+        if end <= start:
+            raise ValueError("End date must be after start date.")
+        reservations = self.get_reservations_overlapping(start, end)
+        nights = 0
+        revenue = 0.0
+        for guest in reservations:
+            arrival = max(start, date.fromisoformat(guest.arrival_date))
+            departure = min(end, date.fromisoformat(guest.departure_date))
+            stay_nights = (departure - arrival).days
+            nights += stay_nights
+            revenue += stay_nights * guest.nightly_rate
+        return {"reservations": len(reservations), "nights": nights, "revenue": round(revenue, 2)}
+
     def set_bill(self, room_number, amount):
         guest = self.get_guest(room_number)
         if guest is None:
